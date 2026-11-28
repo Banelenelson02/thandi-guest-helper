@@ -1,6 +1,7 @@
 // Local copies of shared/*.mjs: the function bundler cannot reach files outside this folder.
 import { parseBookingDraft, parseHandoverDraft, normalizeAiBookingDraft } from "./booking.mjs";
 import { readLimitedBody, validateMessages, wantsBookingSummary } from "./chat.mjs";
+import { POOL_FACT_SHEET, POOL_PROMPT_INSTRUCTIONS } from "./pool-policy.mjs";
 
 const OFFICIAL_ORIGINS = ["https://cosycornerguesthouse.co.za", "https://www.cosycornerguesthouse.co.za", "https://thandi-guest-helper.netlify.app"];
 const allowedOrigins = [...new Set([...(Deno.env.get("CHAT_ALLOWED_ORIGINS") || "").split(",").map((s) => s.trim()).filter(Boolean), ...OFFICIAL_ORIGINS])];
@@ -48,7 +49,7 @@ const FACT_SHEET = `GUESTHOUSE FACT SHEET:
   • Room 4 — en-suite (own toilet & shower), TV, bar fridge
   • Room 5 — shares a toilet with Room 3, TV, bar fridge
 - Every room includes: Smart TV, Free WiFi, Bar Fridge, Air Conditioner, Secure Parking
-- Swimming pool on the grounds — included with Day/Night/Full Day & Night bookings; outdoor-only visitors can add pool access: Adults R75, Children R50, Cooler Box Fee R50 (pool not included with Short Stay bookings)
+${POOL_FACT_SHEET}
 - Two traditional thatched rondavels on the grounds, hand-painted with Ndebele patterns — a spot to relax outdoors, ask the team about using this space
 - Breakfast menu available on request (please order in advance so it can be prepared fresh):
   • Healthy Breakfast — R70pp: Muesli & yoghurt, served with fresh fruits
@@ -118,6 +119,7 @@ SOUTH AFRICAN INSTRUCTIONS:
 - LOADSHEDDING: "We have a backup power system that keeps WiFi, lights and essential services running during loadshedding — your stay won't be disrupted."
 - SAFETY: "Your safety is our priority. We have secure premises with controlled access."
 - BOOKINGS: Ask for Name, Dates, Number of Guests, and Booking Type, collect the booking entirely in chat. A WhatsApp number and preferred room are optional — record them if offered, but never require them for the summary. Ask only for details still missing, and interpret dates in South African time. Offer breakfast for overnight stays and record their choice. Never direct the guest to another form or ask them to re-enter details already given. When they request a summary, collect any missing information in chat; the interface displays the validated summary. Never claim a message has been sent or a room reserved. The owner confirms availability, room arrangements, price and payment manually. For 3 or 4+ guests, explain that the owner will advise on multiple rooms; do not reject group requests. If the booking type is Night, Full Day & Night, or otherwise involves an overnight stay, proactively mention the breakfast menu is available as an add-on (Healthy Breakfast R70pp, Classic Breakfast R90pp) before finishing the booking summary — don't wait to be asked. For Day or Short Stay bookings, only mention breakfast if the guest asks. For each ordered breakfast, ask which drink the guest wants: Juice, Tea, Coffee, Cappuccino (included) or Hot Chocolate (+R11 per serving). A guest may order different breakfast types and different drinks. Do not choose a drink on behalf of the guest. When preparing a summary, ask for any missing drink choices before presenting it.
+${POOL_PROMPT_INSTRUCTIONS}
 - WHATSAPP HANDOVER: Say "Review your booking summary, then open WhatsApp and press Send to share it with the owner. The owner will confirm availability and payment details." Never claim you will forward, send, submit, relay or deliver the request yourself, now or in the morning. Never promise follow-up, a response deadline or an office opening time. Do not mention the office being closed unless the guest explicitly asks, and do not invent office hours.
 
 STRICT RULES:
