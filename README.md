@@ -68,6 +68,23 @@ GitHub Actions runs these checks on pushes and pull requests and checks the Deno
 5. Confirm business facts and review attribution with the owner. Testimonials mentioning unavailable treatments have been removed rather than rewritten.
 6. Publish the website and verify the pool and privacy routes. The former treatments page is now `/pool`.
 
+## Owner dashboard prototype
+
+Run the development server with Node.js 22 or newer from the feature branch:
+
+```sh
+git fetch origin feature/owner-dashboard
+git switch --track origin/feature/owner-dashboard
+npm ci
+npm run dev
+```
+
+Open `/admin` at the URL printed by Vite (normally `http://localhost:5173/admin`). The dashboard starts with fictional guests and reservations relative to the current South African date. It is available in development mode and all edits reset when the page refreshes. Use fictional information only.
+
+Full Day & Night runs for 24 hours from the selected arrival time. Reception hours are informational and independent of package schedules. Checking out or cancelling releases the room for new reservations. Payment entries track total amounts received. Cancellation fees, refunds and transaction histories are outside this prototype. Reports group booked, collected and outstanding amounts by arrival date and exclude cancellations.
+
+Run `npm test`, `npm run typecheck` and `npm run build` to verify changes.
+
 ## Netlify deployment
 
 The root `netlify.toml` defines the Bun build command, Node.js 24 and the Nitro `netlify` preset. The Netlify preset writes public assets to `dist` and generates the server-rendering function in `.netlify/functions-internal`. Publish `dist`; publishing only `dist/client` does not match this adapter's output. No single-page-app catch-all redirect is needed because the generated function handles page requests.
