@@ -198,9 +198,10 @@ export function ReservationDialog({
               apply(() => recordPayment(booking, amount));
             }}
           >
-            <p className="text-sm">
-              Booking total {money(booking.total)} · <Status value={paymentStatus(booking)} />
-            </p>
+            <div className="flex flex-wrap items-center gap-2 text-sm">
+              <span>Booking total {money(booking.total)}</span>
+              <Status value={paymentStatus(booking)} />
+            </div>
             <Field label="Total amount received (R)">
               <input
                 className={control}
