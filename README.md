@@ -22,7 +22,7 @@ The 3 and 4+ guest options are intentional. Each room holds at most two guests; 
 
 Breakfast is R70 or R90 per person. Hot chocolate costs an additional R11 per serving. There is no automatic quote, charge or payment processing.
 
-Lindo collects details in chat. Prepare Booking Summary extracts the guest-provided fields, validates them and displays the summary inside the chat. Missing details and corrections are handled in the same conversation. The guest reviews it before opening WhatsApp. The standalone booking form remains available. The frontend also supports the currently deployed reply-only chat service: it extracts only labelled booking fields from the latest assistant reply into the WhatsApp draft. It never sends the full transcript. Incomplete summaries have no booking handover button. Structured replies from the newer function still use server-side booking validation.
+Lindo collects details in chat. Prepare Booking Summary extracts the guest-provided fields, validates them and displays the summary inside the chat. Missing details and corrections are handled in the same conversation. The guest reviews it before opening WhatsApp. The standalone booking form remains available. The chat hands off only server-validated booking details or a server-formatted summary. The guest sends the request through the official WhatsApp link after reviewing it.
 
 ## Chat deployment
 
@@ -37,6 +37,7 @@ Set server secrets in the target Supabase project:
 
 * `LOVABLE_API_KEY`: AI gateway key.
 * `CHAT_ALLOWED_ORIGINS`: comma-separated exact live origins, such as `https://your-domain.co.za`. Add localhost only for local development.
+* `CHAT_CONVERSATION_SIGNING_KEY`: a dedicated 32-byte random secret encoded as 64 hex characters. Generate it with `openssl rand -hex 32` and set it in the Edge Function environment. Keep it separate from the rate-limit salt and client configuration. Set it before releasing the matching frontend and function. Rotating it invalidates active chat state.
 * `CHAT_RATE_LIMIT_SALT`: a long random server-only value used to hash network identifiers.
 * Supabase supplies `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` to hosted functions. Never put the service role key or other server secrets in VITE variables.
 
@@ -44,7 +45,9 @@ The database RPC permits 12 requests per network identifier per ten-minute windo
 
 Confirm that the platform overwrites `x-forwarded-for` at its trusted ingress. Per-network limiting is weaker if that header can be forged; the global quota still applies. Origin checks limit browser access but are not authentication and do not stop direct scripted requests. For higher traffic or active abuse, add a verified bot challenge and provider-level spending controls.
 
-Requests reject system/developer roles, invalid JSON, bodies over 24 KB, more than 24 messages, messages over 2,000 characters and conversations over 16,000 characters. The AI request has a 20-second timeout and 500-token output cap. Missing quota configuration fails closed and the guest can still use WhatsApp.
+The browser sends only the newest guest message and an optional server-signed conversation token. The function verifies an origin-bound HMAC-SHA-256 signature before using prior turns. State expires 30 minutes after the last successful turn and retains up to 11 recent exchanges, subject to the byte limit. The page keeps the token in memory. The token is signed and can contain guest text, so treat it as sensitive and keep it out of logs. The function does not store transcripts. Stateless tokens can be replayed until expiration, and each valid request still goes through the existing quota checks.
+
+Requests reject browser-authored role/history fields, invalid JSON, bodies over 24 KB and individual messages over 2,000 characters. The AI request has a 20-second timeout and a 900-token output cap. Missing quota or signing configuration fails closed and the guest can still use WhatsApp. The new website and function use a different request format from the previous version. Release them together after review and verify a fresh browser session.
 
 ## Checks
 

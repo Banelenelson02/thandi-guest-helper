@@ -1,11 +1,18 @@
-export function validateMessages(messages) {
-  if (!Array.isArray(messages) || messages.length < 1 || messages.length > 24) return false;
-  let size = 0;
-  for (const message of messages) {
-    if (!message || !['user', 'assistant'].includes(message.role) || typeof message.content !== 'string' || !message.content.trim() || message.content.length > 2000) return false;
-    size += message.content.length;
-  }
-  return size <= 16000 && messages.at(-1).role === 'user';
+export const MAX_CONVERSATION_STATE_LENGTH = 17000;
+
+export function isChatText(value) {
+  return typeof value === 'string' && value.length <= 2000 && value.isWellFormed()
+    && !/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/.test(value) && Boolean(value.trim());
+}
+
+/** The only browser-authored turn has an implicit user role. */
+export function validateChatRequest(body) {
+  return Boolean(body && typeof body === 'object' && !Array.isArray(body)
+    && Object.keys(body).every((key) => ['message', 'action', 'conversationState'].includes(key))
+    && isChatText(body.message)
+    && (body.action === 'chat' || body.action === 'summary')
+    && (body.conversationState === undefined || (typeof body.conversationState === 'string'
+      && body.conversationState.length > 0 && body.conversationState.length <= MAX_CONVERSATION_STATE_LENGTH)));
 }
 export async function readLimitedBody(req, maxBytes = 24000) {
   if (!req.body) throw new Error('missing_body');
