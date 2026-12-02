@@ -3,22 +3,27 @@ import { useState, useRef, useEffect } from "react";
 
 import { bookingSummary, validateBooking } from "../../shared/booking.mjs";
 
-import { cleanChatReply, extractHandover, summaryWhatsAppUrl } from "../../shared/handover.mjs";
+import { cleanChatReply, summaryWhatsAppUrl } from "../../shared/handover.mjs";
 
 type Msg = { role: "user" | "assistant"; content: string };
 
 const QUICK_REPLIES = ["Rooms", "Pool", "Loadshedding", "Parking", "Check-in"];
 
+const WELCOME: Msg[] = [
+  {
+    role: "assistant",
+    content:
+      "Warm welcome to Cosy Corner Guest House! 🌟 I'm Lindo, your digital concierge. I'm here to help with rooms, pool access, bookings, directions or any questions about your stay. How may I assist you today?",
+  },
+];
+
 export function ThandiChat() {
   const [open, setOpen] = useState(false);
   const [input, setInput] = useState("");
-  const [messages, setMessages] = useState<Msg[]>([
-    {
-      role: "assistant",
-      content:
-        "Warm welcome to Cosy Corner Guest House! 🌟 I'm Lindo, your digital concierge. I'm here to help with rooms, pool access, bookings, directions or any questions about your stay. How may I assist you today?",
-    },
-  ]);
+  const [messages, setMessages] = useState<Msg[]>(WELCOME);
+  const conversationState = useRef<string | undefined>(undefined);
+  const inFlight = useRef(false);
+  const [restartRequired, setRestartRequired] = useState(false);
   const [loading, setLoading] = useState(false);
   const [showQuick, setShowQuick] = useState(true);
   const [showHandover, setShowHandover] = useState(false);
@@ -49,7 +54,8 @@ export function ThandiChat() {
   async function send(text: string, prepareSummary = false) {
     const trimmed = text.trim();
     if (trimmed.length > 2000) return;
-    if (!trimmed || loading) return;
+    if (!trimmed || inFlight.current || restartRequired) return;
+    inFlight.current = true;
     setShowQuick(false);
     setSummary(null);
     const next: Msg[] = [...messages, { role: "user", content: trimmed }];
@@ -62,13 +68,14 @@ export function ThandiChat() {
       const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL;
       const PUBLISHABLE_KEY = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
       // Retry one transient failure without duplicating the guest's message.
+      const previousState = conversationState.current;
       const requestChat = () => fetch(`${SUPABASE_URL}/functions/v1/thandi-chat`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
           Authorization: `Bearer ${PUBLISHABLE_KEY}`,
         },
-        body: JSON.stringify({ messages: next.slice(-24), action: prepareSummary ? "summary" : "chat" }),
+        body: JSON.stringify({ message: trimmed, conversationState: previousState, action: prepareSummary ? "summary" : "chat" }),
         signal: AbortSignal.timeout(25000),
       });
       let res: Response;
@@ -79,7 +86,11 @@ export function ThandiChat() {
         res = await requestChat();
       }
 
-      if (res.status === 429) {
+      if (res.status === 409) {
+        setRestartRequired(true);
+        setShowHandover(false);
+        setMessages([...next, { role: "assistant", content: "This chat session has expired or could not be verified. Start a new chat to continue." }]);
+      } else if (res.status === 429) {
         setMessages([...next, { role: "assistant", content: "We're getting lots of messages right now. Please try again in a moment, or WhatsApp us on 064 123 6760. 🌟" }]);
       } else if (res.status === 402) {
         setMessages([...next, { role: "assistant", content: "Our concierge service is temporarily unavailable. Please WhatsApp us on 064 123 6760 — we reply quickly! 🌟" }]);
@@ -87,12 +98,16 @@ export function ThandiChat() {
         throw new Error("Chat error");
       } else {
         const data = await res.json();
+        if (typeof data.conversationState !== "string" || !data.conversationState || typeof data.reply !== "string") {
+          throw new Error("Invalid chat response");
+        }
+        conversationState.current = data.conversationState;
         const reply = cleanChatReply(data.reply);
         setMessages([...next, { role: "assistant", content: reply }]);
         if (data.booking && typeof data.booking === "object" && Object.keys(validateBooking(data.booking)).length === 0) {
           setSummary(bookingSummary(data.booking));
-        } else if (data.summaryVersion !== 1) {
-          setSummary(extractHandover(data.reply));
+        } else if (typeof data.summary === "string") {
+          setSummary(data.summary);
         }
         setShowHandover(true);
       }
@@ -104,6 +119,7 @@ export function ThandiChat() {
         { role: "assistant", content: "I'm having trouble connecting right now. Please tap Try again, or WhatsApp us on 064 123 6760. Warm regards, Lindo 🌟" },
       ]);
     } finally {
+      inFlight.current = false;
       setLoading(false);
     }
   }
@@ -167,6 +183,16 @@ export function ThandiChat() {
             </div>
           ))}
 
+          {restartRequired && (
+            <button type="button" className="btn-primary self-start" onClick={() => {
+              conversationState.current = undefined;
+              setMessages(WELCOME);
+              setShowQuick(true);
+              setRestartRequired(false);
+              inputRef.current?.focus();
+            }}>Start new chat</button>
+          )}
+
           {lastFailed && !loading && (
             <button type="button" className="btn-primary self-start" onClick={() => {
               // Remove the failed exchange before resending to avoid duplicate context.
@@ -202,7 +228,7 @@ export function ThandiChat() {
           )}
         </div>
 
-        <p className="px-3 text-[0.65rem] text-muted-foreground">AI replies can be incorrect. Please keep sensitive details out of chat. <Link to="/privacy" className="text-gold underline">Privacy notice</Link></p>
+        <p className="px-3 text-[0.65rem] text-muted-foreground">Only the owner confirms bookings, final prices and payment details. Please keep sensitive details out of chat. <Link to="/privacy" className="text-gold underline">Privacy notice</Link></p>
         <form
           onSubmit={(e) => {
             e.preventDefault();
@@ -215,10 +241,10 @@ export function ThandiChat() {
             value={input}
             onChange={(e) => { setInput(e.target.value); setSummary(null); }}
             placeholder="Type your message..."
-            maxLength={2000} aria-label="Message to Lindo"
+            disabled={restartRequired} maxLength={2000} aria-label="Message to Lindo"
             className="flex-1 bg-bg3 border border-input text-foreground px-3 py-2.5 text-[0.73rem] outline-none focus:border-gold/50 transition-colors"
           />
-          <button type="submit" disabled={loading} className="bg-gold hover:bg-gold-light text-bg4 px-3 py-2.5 transition-colors disabled:opacity-50">
+          <button type="submit" disabled={loading || restartRequired} className="bg-gold hover:bg-gold-light text-bg4 px-3 py-2.5 transition-colors disabled:opacity-50">
             ➤
           </button>
         </form>
