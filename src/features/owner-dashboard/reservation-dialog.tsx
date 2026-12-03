@@ -22,7 +22,7 @@ interface Props {
   initialRoom?: string;
   payment?: boolean;
   close: () => void;
-  commit: (booking: Reservation) => void;
+  commit: (booking: Reservation) => Promise<void>;
 }
 
 export function ReservationDialog({
@@ -49,9 +49,9 @@ export function ReservationDialog({
   }
   const price = booking?.packageId === packageId ? booking.total : data.prices[packageId];
 
-  function apply(update: () => Reservation) {
+  async function apply(update: () => Reservation) {
     try {
-      commit(update());
+      await commit(update());
       close();
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : "Unable to update this reservation.");
@@ -61,7 +61,7 @@ export function ReservationDialog({
   function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const values = new FormData(event.currentTarget);
-    apply(() =>
+    void apply(() =>
       saveReservation(
         data,
         {
@@ -78,7 +78,7 @@ export function ReservationDialog({
   }
 
   function updateStatus(status: ReservationStatus) {
-    if (booking) apply(() => changeStatus(booking, status, data.reservations));
+    if (booking) void apply(() => changeStatus(booking, status, data.reservations));
   }
 
   function show(next: string) {
@@ -195,7 +195,7 @@ export function ReservationDialog({
             onSubmit={(event) => {
               event.preventDefault();
               const amount = Number(new FormData(event.currentTarget).get("received"));
-              apply(() => recordPayment(booking, amount));
+              void apply(() => recordPayment(booking, amount));
             }}
           >
             <div className="flex flex-wrap items-center gap-2 text-sm">

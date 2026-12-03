@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   BedDouble,
   CalendarDays,
@@ -121,14 +121,34 @@ function ReservationRegister({
   );
 }
 
-export function OwnerDashboard() {
+export function OwnerDashboard({
+  initialData,
+  persist,
+  signOut,
+}: {
+  initialData?: DashboardData;
+  persist?: (data: DashboardData) => Promise<void>;
+  signOut?: () => Promise<void>;
+} = {}) {
   const [now, setNow] = useState(() => new Date());
   const today = todaySA(now);
-  const [data, setData] = useState<DashboardData>(() => createMockDashboard(today));
+  const [data, setData] = useState<DashboardData>(() => initialData ?? createMockDashboard(today));
   const [section, setSection] = useState<Section>("Overview");
   const [modal, setModal] = useState<ReservationModal | null>(null);
   const [room, setRoom] = useState<OwnerRoom | null>(null);
   const [notice, setNotice] = useState("");
+  const saving = useRef(false);
+  async function save(next: DashboardData, message: string) {
+    if (saving.current) throw new Error("A save is already in progress.");
+    saving.current = true;
+    try {
+      await persist?.(next);
+      setData(next);
+      setNotice(message);
+    } finally {
+      saving.current = false;
+    }
+  }
 
   useEffect(() => {
     const timer = window.setInterval(() => setNow(new Date()), 15_000);
@@ -222,7 +242,20 @@ export function OwnerDashboard() {
       >
         <div className="flex items-start gap-2 rounded-lg border border-gold/25 bg-gold/8 px-3 py-2.5 text-xs font-medium leading-relaxed text-gold-light">
           <FlaskConical className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-          Development prototype. Use fictional data only. Session changes reset on refresh.
+          {persist
+            ? "Connected test dashboard. Use fictional data only."
+            : "Development prototype. Use fictional data only. Session changes reset on refresh."}
+          {signOut && (
+            <Button
+              className="ml-auto"
+              variant="secondary"
+              onClick={() => {
+                void signOut().catch(() => setNotice("Sign-out failed. Try again."));
+              }}
+            >
+              Sign out
+            </Button>
+          )}
         </div>
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
@@ -337,10 +370,9 @@ export function OwnerDashboard() {
           <GuestDirectory
             data={data}
             open={viewBooking}
-            save={(guest) => {
-              setData((current) => ({ ...current, guests: updateRecord(current.guests, guest) }));
-              setNotice("Demo guest saved.");
-            }}
+            save={(guest) =>
+              save({ ...data, guests: updateRecord(data.guests, guest) }, "Demo guest saved.")
+            }
           />
         )}
         {section === "Payments" && (
@@ -355,7 +387,7 @@ export function OwnerDashboard() {
           <Settings
             data={data}
             edit={setRoom}
-            save={(settings) => setData((current) => ({ ...current, ...settings }))}
+            save={(settings) => save({ ...data, ...settings }, "Settings saved.")}
           />
         )}
       </main>
@@ -367,23 +399,21 @@ export function OwnerDashboard() {
           initialRoom={modal.room}
           payment={modal.payment}
           close={() => setModal(null)}
-          commit={(item) => {
-            setData((current) => ({
-              ...current,
-              reservations: updateRecord(current.reservations, item),
-            }));
-            setNotice("Reservation updated.");
-          }}
+          commit={(item) =>
+            save(
+              { ...data, reservations: updateRecord(data.reservations, item) },
+              "Reservation updated.",
+            )
+          }
         />
       )}
       {room && (
         <RoomEditor
           room={room}
           close={() => setRoom(null)}
-          save={(item) => {
-            setData((current) => ({ ...current, rooms: updateRecord(current.rooms, item) }));
-            setNotice("Room details saved.");
-          }}
+          save={(item) =>
+            save({ ...data, rooms: updateRecord(data.rooms, item) }, "Room details saved.")
+          }
         />
       )}
     </div>

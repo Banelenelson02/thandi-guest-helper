@@ -68,7 +68,7 @@ export function RoomEditor({
 }: {
   room: OwnerRoom;
   close: () => void;
-  save: (room: OwnerRoom) => void;
+  save: (room: OwnerRoom) => Promise<void>;
 }) {
   const [error, setError] = useState("");
   return (
@@ -80,10 +80,10 @@ export function RoomEditor({
     >
       <DialogContent className="max-h-[90dvh] w-[calc(100%-1rem)] overflow-y-auto rounded-xl border-white/15 bg-neutral-900">
         <DialogTitle className="text-3xl font-semibold">Edit {room.name}</DialogTitle>
-        <DialogDescription>Room information for this dashboard session.</DialogDescription>
+        <DialogDescription>Update the room description and owner notes.</DialogDescription>
         <form
           className="grid gap-4"
-          onSubmit={(event) => {
+          onSubmit={async (event) => {
             event.preventDefault();
             const data = new FormData(event.currentTarget);
             const name = String(data.get("name")).trim();
@@ -92,8 +92,12 @@ export function RoomEditor({
               setError("Enter a room name and description.");
               return;
             }
-            save({ ...room, name, description, notes: String(data.get("notes")).trim() });
-            close();
+            try {
+              await save({ ...room, name, description, notes: String(data.get("notes")).trim() });
+              close();
+            } catch (failure) {
+              setError(failure instanceof Error ? failure.message : "Unable to save room.");
+            }
           }}
         >
           <Field label="Display name">
@@ -144,7 +148,7 @@ export function GuestDirectory({
   open,
 }: {
   data: DashboardData;
-  save: (guest: Guest) => void;
+  save: (guest: Guest) => Promise<void>;
   open: (booking: Reservation) => void;
 }) {
   const [query, setQuery] = useState("");
@@ -156,7 +160,7 @@ export function GuestDirectory({
   );
   const guest = data.guests.find((item) => item.id === selected);
 
-  function submit(event: FormEvent<HTMLFormElement>) {
+  async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!editing) return;
     const fields = new FormData(event.currentTarget);
@@ -174,9 +178,13 @@ export function GuestDirectory({
       return;
     }
     const id = editing.id || crypto.randomUUID();
-    save({ id, name, email });
-    setSelected(id);
-    setEditing(null);
+    try {
+      await save({ id, name, email });
+      setSelected(id);
+      setEditing(null);
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : "Unable to save guest.");
+    }
   }
 
   return (
@@ -308,11 +316,11 @@ export function Settings({
   edit,
 }: {
   data: DashboardData;
-  save: (settings: Pick<DashboardData, "prices" | "reception">) => void;
+  save: (settings: Pick<DashboardData, "prices" | "reception">) => Promise<void>;
   edit: (room: OwnerRoom) => void;
 }) {
   const [feedback, setFeedback] = useState({ error: false, message: "" });
-  function submit(event: FormEvent<HTMLFormElement>) {
+  async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const fields = new FormData(event.currentTarget);
     const opens = String(fields.get("opens"));
@@ -326,8 +334,8 @@ export function Settings({
         if (price === 0) throw new Error("Package prices must be greater than R0.");
         prices[id] = price;
       }
-      save({ prices, reception: { opens, closes } });
-      setFeedback({ error: false, message: "Settings saved for this session." });
+      await save({ prices, reception: { opens, closes } });
+      setFeedback({ error: false, message: "Settings saved." });
     } catch (failure) {
       setFeedback({
         error: true,

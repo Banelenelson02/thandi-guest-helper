@@ -9,20 +9,29 @@ import {
   type ReservationStatus,
 } from "./model";
 
-export function createMockDashboard(today: string): DashboardData {
-  const data: DashboardData = {
+export function createEmptyDashboard(): DashboardData {
+  return {
     rooms: ROOMS.map((room) => ({ ...room, notes: "" })),
     prices: Object.fromEntries(BOOKING_TYPES.map(({ id, price }) => [id, price])) as PackagePrices,
     reception: { opens: "09:00", closes: "17:00" },
-    guests: ["Lerato Demo", "Sipho Example", "Naledi Sample", "Thabo Fiction", "Zinhle Test"].map(
-      (name, index) => ({
-        id: `guest-${index + 1}`,
-        name,
-        email: `demo${index + 1}@example.test`,
-      }),
-    ),
+    guests: [],
     reservations: [],
   };
+}
+
+export function createMockDashboard(today: string): DashboardData {
+  const data = createEmptyDashboard();
+  data.guests = [
+    "Lerato Demo",
+    "Sipho Example",
+    "Naledi Sample",
+    "Thabo Fiction",
+    "Zinhle Test",
+  ].map((name, index) => ({
+    id: `guest-${index + 1}`,
+    name,
+    email: `demo${index + 1}@example.test`,
+  }));
   const examples: Array<
     [number, number, number, ReservationDraft["packageId"], string, ReservationStatus, number]
   > = [
