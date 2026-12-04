@@ -138,6 +138,29 @@ try {
   assert.equal(await as(operator, select), "");
   await assert.rejects(operation(operator, 11, payment), /Owner access required/);
 
+  await sql(await migration("supabase/migrations/20261204000300_lindo_room_availability.sql"));
+  const capability = "a".repeat(64);
+  const checkDate = await sql("select ((current_timestamp at time zone 'Africa/Johannesburg')::date + 7)::text");
+  const available = (token, bookingPackage = "day", time = null) => sql(
+    `set role anon; select public.lindo_available_rooms('${checkDate}', '${bookingPackage}', ${time ? "'" + time + "'" : "null"}, 2, '${token}')`,
+  );
+  assert.equal(await available(capability), "");
+  await sql(`insert into owner_dashboard_internal.lindo_availability(workspace_id, capability_hash)
+    select id, sha256(convert_to('${capability}', 'UTF8')) from public.owner_dashboard_workspace where owner_id = '${ownerA}'`);
+  assert.equal(await available("b".repeat(64)), "");
+  await assert.rejects(sql("set role anon; select * from public.owner_dashboard_workspace"), /permission denied/);
+  await assert.rejects(sql("set role anon; select * from owner_dashboard_internal.lindo_availability"), /permission denied/);
+  const rooms = ["room-1", "room-2", "room-3", "room-4", "room-5"];
+  assert.deepEqual(JSON.parse(await available(capability)), rooms);
+  await operation(ownerA, 11, { ...reservation, id: "availability-one", draft: { ...reservation.draft, date: checkDate } });
+  await operation(ownerB, 1, { ...reservation, id: "other-workspace", draft: { ...reservation.draft, date: checkDate, roomId: "room-2", guestId: "guest-b" } });
+  assert.deepEqual(JSON.parse(await available(capability)), rooms.slice(1));
+  assert.deepEqual(JSON.parse(await available(capability, "night")), rooms);
+  assert.equal(await available(capability, "short", "08:00"), "");
+  assert.deepEqual(JSON.parse(await available(capability, "full", "16:00")), rooms);
+  await operation(ownerA, 12, { kind: "status", id: "availability-one", status: "Cancelled" });
+  assert.deepEqual(JSON.parse(await available(capability)), rooms);
+
   const sameNetwork = await Promise.all(Array.from({ length: 16 }, () => quota("a".repeat(64))));
   assert.equal(sameNetwork.filter((result) => result === "t").length, 12);
   const globalHits = () => sql("select hits from public.chat_rate_limits where bucket_key like 'global:%'");

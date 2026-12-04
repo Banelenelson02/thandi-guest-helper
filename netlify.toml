@@ -1,7 +1,7 @@
 [build]
   command = "bun run build"
   publish = "dist"
-  ignore = 'test "$BRANCH" = "security/cosy-corner-remediation" || test "$BRANCH" = "feature/cosy-owner-dashboard-integration" || git diff --quiet "$CACHED_COMMIT_REF" "$COMMIT_REF" -- .'
+  ignore = 'test "$BRANCH" = "security/cosy-corner-remediation" || test "$BRANCH" = "feature/cosy-owner-dashboard-integration" || test "$BRANCH" = "feature/lindo-room-availability" || git diff --quiet "$CACHED_COMMIT_REF" "$COMMIT_REF" -- .'
 
 [build.environment]
   NODE_VERSION = "24"
