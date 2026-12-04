@@ -26,12 +26,7 @@ Lindo collects details in chat. Prepare Booking Summary extracts the guest-provi
 
 ## Chat deployment
 
-Apply the migration before deploying the updated function:
-
-```sh
-supabase db push
-supabase functions deploy thandi-chat
-```
+Apply the chat rate-limit migrations in `drizzle/migrations` in order on the target chat database before deploying `thandi-chat`. For an existing installation with `0000_chat_rate_limit.sql` already applied, apply only `0001_chat_quota_network_first.sql`. Keep the separate owner-dashboard migrations on the owner test project.
 
 Set server secrets in the target Supabase project:
 
@@ -41,11 +36,11 @@ Set server secrets in the target Supabase project:
 * `CHAT_RATE_LIMIT_SALT`: a long random server-only value used to hash network identifiers.
 * Supabase supplies `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` to hosted functions. Never put the service role key or other server secrets in VITE variables.
 
-The database RPC permits 12 requests per network identifier per ten-minute window and 100 requests total per UTC day. The global count includes blocked attempts and is a conservative cost guard, not a guaranteed currency spend limit. It resets at midnight UTC. Tune both limits to the owner's traffic and budget.
+The database RPC permits 12 requests per network identifier per ten-minute window and 100 requests total per UTC day. Only requests admitted by the network limit count towards the global allowance. The global counter caps admitted requests rather than currency spend. It resets at midnight UTC. Tune both limits to the owner's traffic and budget.
 
-Confirm that the platform overwrites `x-forwarded-for` at its trusted ingress. Per-network limiting is weaker if that header can be forged; the global quota still applies. Origin checks limit browser access but are not authentication and do not stop direct scripted requests. For higher traffic or active abuse, add a verified bot challenge and provider-level spending controls.
+Confirm that trusted ingress strips client-supplied forwarding headers and supplies the actual originating address as the first `x-forwarded-for` value. Per-network limiting is weaker if that header can be forged; the global quota still applies. Origin checks limit browser access but are not authentication and do not stop direct scripted requests. For higher traffic or active abuse, add a verified bot challenge and provider-level spending controls.
 
-The browser sends only the newest guest message and an optional server-signed conversation token. The function verifies an origin-bound HMAC-SHA-256 signature before using prior turns. State expires 30 minutes after the last successful turn and retains up to 11 recent exchanges, subject to the byte limit. The page keeps the token in memory. The token is signed and can contain guest text, so treat it as sensitive and keep it out of logs. The function does not store transcripts. Stateless tokens can be replayed until expiration, and each valid request still goes through the existing quota checks.
+The browser sends only the newest guest message and an optional server-signed conversation token. The function verifies an origin-bound HMAC-SHA-256 signature before using prior turns. State expires 30 minutes after the last successful turn and retains up to 11 recent exchanges, subject to the byte limit. The page keeps the token in memory. The token is signed and can contain guest text, so treat it as sensitive and keep it out of logs. The function does not store transcripts. For public chat replies the model selects an approved topic. The server supplies the wording and sends booking, quote and payment decisions to the owner. Stateless tokens can be replayed until expiration, and each valid request still goes through the existing quota checks.
 
 Requests reject browser-authored role/history fields, invalid JSON, bodies over 24 KB and individual messages over 2,000 characters. The AI request has a 20-second timeout and a 900-token output cap. Missing quota or signing configuration fails closed and the guest can still use WhatsApp. The new website and function use a different request format from the previous version. Release them together after review and verify a fresh browser session.
 
@@ -89,7 +84,7 @@ Run `npm test`, `npm run typecheck` and `npm run build` to verify changes.
 
 The development route can also use a separate Supabase test project. Leave both owner test variables unset to use the in-memory demo. Keep fictional data in both modes.
 
-1. In a dedicated test project, run the SQL in `supabase/migrations/20261203043839_owner_dashboard_workspace.sql` as the project administrator. Disable public and anonymous sign-ups.
+1. In a dedicated test project, run the two owner-workspace SQL migrations in `supabase/migrations` in order as the project administrator. Apply only the operations follow-up if the workspace already exists. Disable public and anonymous sign-ups.
 2. Create a test owner in **Authentication → Users** with a test email and password. In the test project's SQL editor, provision that user's workspace with its Auth user UUID:
 
    ```sql
@@ -106,7 +101,15 @@ The development route can also use a separate Supabase test project. Leave both 
 
 4. Restart `npm run dev` and open `/admin` at the localhost URL Vite prints. Sign in as the test owner, add a demo guest, and create a reservation. Record a payment, then reload to verify the reservation and balance persisted.
 
-The test workspace starts empty. Supabase verifies the owner session, and the workspace policies restrict access to the provisioned owner UUID. Saves use a revision check so an older browser tab cannot overwrite a newer save. The database records signed payment changes with timestamps, including corrections. The current dashboard report still groups displayed totals by arrival date.
+Fresh test workspaces start empty. Existing workspaces retain their records and rate snapshots. Supabase verifies the owner session and the database scopes reads and approved operations to the provisioned owner UUID. Saves use a revision check so an older browser tab cannot overwrite a newer save. New manual payment adjustments include the actor, timestamp and reference. Existing entries retain their original fields. Historical prices and adjustments from the prototype should be reviewed before any data is used outside the test project. The current dashboard report still groups displayed totals by arrival date.
+
+### Security verification and rollback
+
+Run `node tests/database/security.mjs` with `COSY_TEST_PG_SOCKET` pointing to a disposable local PostgreSQL socket, and set `COSY_TEST_PG_PORT` if needed. The suite creates a temporary database and exercises the migrations with fictional users and Supabase-compatible database roles. A hosted staging check should also confirm PostgREST RPC access and the browser sign-in flow.
+
+Before release, have an administrator verify the intended test and production project identities, deployed migration versions, exposed schemas, role grants and RLS. Check that owner sign-ups are invite-only, anonymous sign-ins are disabled in the owner project, and password throttling and MFA meet owner requirements. Verify server-only secret placement, trusted chat ingress, provider spending controls and the deployed Edge Function revision. Compile a production-mode website and verify that `/admin` responds with 404 and the browser assets contain only public configuration.
+
+If rollback is needed, retain the workspace rows and ledger. Stop connected dashboard writes, revert the dashboard client, and keep direct browser updates revoked. A rollback that restores only the demo can remove the operations RPC. Reinstating the previous connected client would also require restoring its direct update grant, prior update policy and trigger, which would restore the audited write-integrity weakness. For chat, revert the Edge Function independently if needed and retain the network-first quota function. The old Edge Function uses the same RPC signature.
 
 ## Netlify deployment
 

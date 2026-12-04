@@ -21,6 +21,7 @@ import {
   revenueReport,
   shiftDate,
   type DashboardData,
+  type WorkspaceOperation,
   type OwnerRoom,
   type Reservation,
 } from "./model";
@@ -127,7 +128,7 @@ export function OwnerDashboard({
   signOut,
 }: {
   initialData?: DashboardData;
-  persist?: (data: DashboardData) => Promise<void>;
+  persist?: (operation: WorkspaceOperation) => Promise<DashboardData>;
   signOut?: () => Promise<void>;
 } = {}) {
   const [now, setNow] = useState(() => new Date());
@@ -138,12 +139,11 @@ export function OwnerDashboard({
   const [room, setRoom] = useState<OwnerRoom | null>(null);
   const [notice, setNotice] = useState("");
   const saving = useRef(false);
-  async function save(next: DashboardData, message: string) {
+  async function save(operation: WorkspaceOperation, next: DashboardData, message: string) {
     if (saving.current) throw new Error("A save is already in progress.");
     saving.current = true;
     try {
-      await persist?.(next);
-      setData(next);
+      setData(persist ? await persist(operation) : next);
       setNotice(message);
     } finally {
       saving.current = false;
@@ -371,7 +371,11 @@ export function OwnerDashboard({
             data={data}
             open={viewBooking}
             save={(guest) =>
-              save({ ...data, guests: updateRecord(data.guests, guest) }, "Demo guest saved.")
+              save(
+                { kind: "guest", guest },
+                { ...data, guests: updateRecord(data.guests, guest) },
+                "Demo guest saved.",
+              )
             }
           />
         )}
@@ -387,7 +391,9 @@ export function OwnerDashboard({
           <Settings
             data={data}
             edit={setRoom}
-            save={(settings) => save({ ...data, ...settings }, "Settings saved.")}
+            save={(settings) =>
+              save({ kind: "settings", settings }, { ...data, ...settings }, "Settings saved.")
+            }
           />
         )}
       </main>
@@ -399,8 +405,9 @@ export function OwnerDashboard({
           initialRoom={modal.room}
           payment={modal.payment}
           close={() => setModal(null)}
-          commit={(item) =>
+          commit={(item, operation) =>
             save(
+              operation,
               { ...data, reservations: updateRecord(data.reservations, item) },
               "Reservation updated.",
             )
@@ -412,7 +419,19 @@ export function OwnerDashboard({
           room={room}
           close={() => setRoom(null)}
           save={(item) =>
-            save({ ...data, rooms: updateRecord(data.rooms, item) }, "Room details saved.")
+            save(
+              {
+                kind: "room",
+                room: {
+                  id: item.id,
+                  name: item.name,
+                  description: item.description,
+                  notes: item.notes,
+                },
+              },
+              { ...data, rooms: updateRecord(data.rooms, item) },
+              "Room details saved.",
+            )
           }
         />
       )}

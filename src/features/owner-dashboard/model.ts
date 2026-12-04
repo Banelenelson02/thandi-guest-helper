@@ -40,6 +40,14 @@ export interface DashboardData {
   reception: { opens: string; closes: string };
 }
 
+export type WorkspaceOperation =
+  | { kind: "guest"; guest: Guest }
+  | { kind: "room"; room: Pick<OwnerRoom, "id" | "name" | "description" | "notes"> }
+  | { kind: "settings"; settings: Pick<DashboardData, "prices" | "reception"> }
+  | { kind: "reservation"; id: string; draft: ReservationDraft }
+  | { kind: "status"; id: string; status: ReservationStatus }
+  | { kind: "payment"; id: string; amount: number; reference: string };
+
 export function shiftDate(date: string, days: number): string {
   const shifted = new Date(date + "T00:00:00Z");
   shifted.setUTCDate(shifted.getUTCDate() + days);

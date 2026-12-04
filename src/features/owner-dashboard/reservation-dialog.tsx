@@ -12,6 +12,7 @@ import {
   type Reservation,
   type ReservationDraft,
   type ReservationStatus,
+  type WorkspaceOperation,
 } from "./model";
 import { Field, Status, bookingName, control, money, poolLabel, stayLabel } from "./ui";
 
@@ -22,7 +23,7 @@ interface Props {
   initialRoom?: string;
   payment?: boolean;
   close: () => void;
-  commit: (booking: Reservation) => Promise<void>;
+  commit: (booking: Reservation, operation: WorkspaceOperation) => Promise<void>;
 }
 
 export function ReservationDialog({
@@ -49,9 +50,9 @@ export function ReservationDialog({
   }
   const price = booking?.packageId === packageId ? booking.total : data.prices[packageId];
 
-  async function apply(update: () => Reservation) {
+  async function apply(operation: WorkspaceOperation, update: () => Reservation) {
     try {
-      await commit(update());
+      await commit(update(), operation);
       close();
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : "Unable to update this reservation.");
@@ -61,24 +62,24 @@ export function ReservationDialog({
   function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const values = new FormData(event.currentTarget);
-    void apply(() =>
-      saveReservation(
-        data,
-        {
-          date,
-          time,
-          packageId,
-          roomId: String(values.get("room")),
-          guestId: String(values.get("guest")),
-          guests: Number(values.get("guests")),
-        },
-        booking?.id ?? crypto.randomUUID(),
-      ),
-    );
+    const draft = {
+      date,
+      time,
+      packageId,
+      roomId: String(values.get("room")),
+      guestId: String(values.get("guest")),
+      guests: Number(values.get("guests")),
+    };
+    const id = booking?.id ?? crypto.randomUUID();
+    void apply({ kind: "reservation", id, draft }, () => saveReservation(data, draft, id));
   }
 
   function updateStatus(status: ReservationStatus) {
-    if (booking) void apply(() => changeStatus(booking, status, data.reservations));
+    if (booking) {
+      void apply({ kind: "status", id: booking.id, status }, () =>
+        changeStatus(booking, status, data.reservations),
+      );
+    }
   }
 
   function show(next: string) {
@@ -194,8 +195,12 @@ export function ReservationDialog({
             className="grid gap-4"
             onSubmit={(event) => {
               event.preventDefault();
-              const amount = Number(new FormData(event.currentTarget).get("received"));
-              void apply(() => recordPayment(booking, amount));
+              const values = new FormData(event.currentTarget);
+              const amount = Number(values.get("received"));
+              const reference = String(values.get("reference")).trim();
+              void apply({ kind: "payment", id: booking.id, amount, reference }, () =>
+                recordPayment(booking, amount),
+              );
             }}
           >
             <div className="flex flex-wrap items-center gap-2 text-sm">
@@ -213,6 +218,9 @@ export function ReservationDialog({
                 defaultValue={booking.paid}
                 required
               />
+            </Field>
+            <Field label="Payment reference or correction reason">
+              <input className={control} name="reference" maxLength={120} required />
             </Field>
             <Button className="min-h-11" type="submit">
               Save payment record

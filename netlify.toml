@@ -1,6 +1,7 @@
 [build]
   command = "bun run build"
   publish = "dist"
+  ignore = 'test "$BRANCH" = "security/cosy-corner-remediation" || git diff --quiet "$CACHED_COMMIT_REF" "$COMMIT_REF" -- .'
 
 [build.environment]
   NODE_VERSION = "24"
