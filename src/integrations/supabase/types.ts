@@ -20,6 +20,7 @@ export type Database = {
           expires_at: string
           hits: number
         }
+        ComputedFields: never
         Insert: {
           bucket_key: string
           expires_at: string
