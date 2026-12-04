@@ -87,26 +87,25 @@ function ConnectedDashboard() {
     const current = workspace;
     return (
       <OwnerDashboard
-        initialData={current.dashboard ?? createEmptyDashboard()}
+        initialData={hydrateDashboard(current.dashboard)}
         signOut={async () => {
           const result = await connection.auth.signOut({ scope: "local" });
           if (result.error) throw result.error;
           setWorkspace(undefined);
         }}
-        persist={async (dashboard) => {
+        persist={async (operation) => {
           const { data, error } = await connection
-            .from("owner_dashboard_workspace")
-            .update({ dashboard, revision: current.revision + 1 })
-            .eq("id", current.id)
-            .eq("revision", current.revision)
-            .select("id, revision, dashboard")
-            .maybeSingle();
-          if (error) throw new Error("The dashboard could not save. The change was not confirmed.");
-          if (!data)
-            throw new Error(
-              "The dashboard changed in another session or your access expired. Refresh before saving.",
-            );
-          setWorkspace(data as Workspace);
+            .rpc("apply_owner_workspace_operation", {
+              expected_revision: current.revision,
+              operation,
+            })
+            .single<Workspace>();
+          if (error?.code === "40001")
+            throw new Error("The dashboard changed in another session. Refresh before saving.");
+          if (error || !data?.dashboard)
+            throw new Error("The dashboard could not save. The change was not confirmed.");
+          setWorkspace(data);
+          return hydrateDashboard(data.dashboard);
         }}
       />
     );
@@ -149,6 +148,20 @@ function ConnectedDashboard() {
       </div>
     </main>
   );
+}
+
+function hydrateDashboard(saved: DashboardData | null): DashboardData {
+  const initial = createEmptyDashboard();
+  if (!saved) return initial;
+  return {
+    ...saved,
+    rooms: initial.rooms.map((room) => {
+      const settings = saved.rooms.find(({ id }) => id === room.id);
+      return settings
+        ? { ...room, name: settings.name, description: settings.description, notes: settings.notes }
+        : room;
+    }),
+  };
 }
 
 async function readOwner(client: SupabaseClient): Promise<Workspace> {

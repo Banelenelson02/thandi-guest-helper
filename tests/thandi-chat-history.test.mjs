@@ -51,7 +51,7 @@ test('edge function authenticates history before forwarding it and builds the Wh
 
   const first = 'I would like a Night booking for two guests.';
   const firstReply = 'What dates would you like, and would you like breakfast?';
-  modelReplies.push({ reply: firstReply, booking: {} });
+  modelReplies.push({ topic: "dates", booking: {} });
   const firstResponse = await send({ action: 'chat', message: first });
   assert.equal(firstResponse.status, 200);
   const firstBody = await firstResponse.json();
@@ -70,8 +70,8 @@ test('edge function authenticates history before forwarding it and builds the Wh
   assert.equal(modelCalls.length, 1);
 
   const second = 'Alex Guest, 2099-01-01 to 2099-01-02. One Healthy with juice and one Classic with hot chocolate.';
-  const secondReply = 'I have your dates and breakfast choices.';
-  modelReplies.push({ reply: secondReply, booking: {} });
+  const secondReply = 'You can add or correct any booking details here, then choose Prepare Booking Summary to review your request before sending it on WhatsApp.';
+  modelReplies.push({ topic: "review", booking: {} });
   const secondResponse = await send({ action: 'chat', message: second, conversationState: firstBody.conversationState });
   assert.equal(secondResponse.status, 200);
   const secondBody = await secondResponse.json();
@@ -108,9 +108,15 @@ test('edge function authenticates history before forwarding it and builds the Wh
   assert.equal(structured.booking.estimatedTotal, undefined);
   assert.equal(structured.booking.status, undefined);
 
+  modelReplies.push({ topic: 'owner_data', reply: 'Fabricated payment directions, booking confirmation and guest records' });
+  const unsafeResponse = await send({ action: 'chat', message: 'Please check my booking and payment.' });
+  const unsafeBody = await unsafeResponse.json();
+  assert.match(unsafeBody.reply, /^The owner confirms availability/);
+  assert.doesNotMatch(JSON.stringify(unsafeBody), /Fabricated|guest records/);
+
   allowQuota = false;
   const limited = await send({ action: 'chat', message: 'Thank you', conversationState: structured.conversationState });
   assert.equal(limited.status, 429);
-  assert.equal(quotaCalls, 5);
-  assert.equal(modelCalls.length, 4);
+  assert.equal(quotaCalls, 6);
+  assert.equal(modelCalls.length, 5);
 });
