@@ -2,7 +2,8 @@
   "git": {
     "deploymentEnabled": {
       "security/cosy-corner-remediation": false,
-      "feature/cosy-owner-dashboard-integration": false
+      "feature/cosy-owner-dashboard-integration": false,
+      "feature/lindo-room-availability": false
     }
   }
 }

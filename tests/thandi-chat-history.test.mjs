@@ -11,6 +11,7 @@ test('edge function authenticates history before forwarding it and builds the Wh
   let quotaCalls = 0;
   let allowQuota = true;
   const modelCalls = [];
+  const availabilityCalls = [];
   const modelReplies = [];
   const env = {
     CHAT_CONVERSATION_SIGNING_KEY: 'c3'.repeat(32),
@@ -18,6 +19,9 @@ test('edge function authenticates history before forwarding it and builds the Wh
     LOVABLE_API_KEY: 'test-gateway-key',
     SUPABASE_URL: 'https://example.test',
     SUPABASE_SERVICE_ROLE_KEY: 'test-service-key',
+    OWNER_AVAILABILITY_URL: 'https://availability-fixture.supabase.co',
+    OWNER_AVAILABILITY_PUBLISHABLE_KEY: 'sb_publishable_fixture',
+    OWNER_AVAILABILITY_TOKEN: 'a'.repeat(64),
   };
   globalThis.Deno = { env: { get: (name) => env[name] }, serve: (fn) => { handler = fn; } };
   t.after(() => { delete globalThis.Deno; });
@@ -26,6 +30,10 @@ test('edge function authenticates history before forwarding it and builds the Wh
     if (url === 'https://example.test/rest/v1/rpc/consume_chat_quota') {
       quotaCalls += 1;
       return Response.json(allowQuota);
+    }
+    if (String(url) === 'https://availability-fixture.supabase.co/rest/v1/rpc/lindo_available_rooms') {
+      availabilityCalls.push(JSON.parse(options.body));
+      return Response.json(['room-2']);
     }
     assert.equal(url, 'https://ai.gateway.lovable.dev/v1/chat/completions');
     modelCalls.push(JSON.parse(options.body).messages);
@@ -119,4 +127,19 @@ test('edge function authenticates history before forwarding it and builds the Wh
   assert.equal(limited.status, 429);
   assert.equal(quotaCalls, 6);
   assert.equal(modelCalls.length, 5);
+  allowQuota = true;
+  const checkIn = new Date(Date.now() + 7 * 86_400_000).toISOString().slice(0, 10);
+  modelReplies.push({ topic: 'availability', booking: {
+    bookingType: 'night', checkIn, guests: '2', room: 'room-1', name: 'Not needed for availability',
+  } });
+  const availability = await send({ action: 'chat', message: 'Is Room 1 available next week for a Night Booking for two?' });
+  assert.equal(availability.status, 200);
+  const availabilityBody = await availability.json();
+  assert.match(availabilityBody.reply, /Room 1 does not show as available/);
+  assert.match(availabilityBody.reply, /Room 2 shows as available/);
+  assert.equal(availabilityBody.booking, undefined);
+  assert.equal(availabilityCalls.length, 1);
+  assert.equal(availabilityCalls[0].availability_token, env.OWNER_AVAILABILITY_TOKEN);
+  assert.doesNotMatch(JSON.stringify(modelCalls), /aaaaaaaaaaaaaaaa|availability-fixture|Not needed for availability/);
+
 });

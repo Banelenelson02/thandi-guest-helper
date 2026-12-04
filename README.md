@@ -44,6 +44,14 @@ The browser sends only the newest guest message and an optional server-signed co
 
 Requests reject browser-authored role/history fields, invalid JSON, bodies over 24 KB and individual messages over 2,000 characters. The AI request has a 20-second timeout and a 900-token output cap. Missing quota or signing configuration fails closed and the guest can still use WhatsApp. The new website and function use a different request format from the previous version. Release them together after review and verify a fresh browser session.
 
+### Lindo room availability
+
+Lindo can check a single room for one or two guests. It uses the dashboard's scheduled stay hours in South African time and lists room numbers only. It asks for the stay type, date, number of guests and arrival time when the package requires it. Groups and requests spanning multiple days go to the owner. A result is a snapshot of recorded availability. Only the owner can confirm or create a reservation.
+
+To enable the read connection in a separate owner project, apply the owner migrations through `20261204000300_lindo_room_availability.sql`. Bind the single row in `owner_dashboard_internal.lindo_availability` to the intended, initialized workspace and store the SHA-256 hash of a dedicated 32-byte random capability encoded as 64 lowercase hex characters. Compute the hash of the hex text, not the decoded bytes. Keep the original capability out of SQL logs and browser configuration.
+
+Set `OWNER_AVAILABILITY_URL`, `OWNER_AVAILABILITY_PUBLISHABLE_KEY` and `OWNER_AVAILABILITY_TOKEN` only in the chat function environment. Use the owner project's publishable key. The capability permits a bounded room-number lookup. The chat project does not need the owner project's service-role key. If the binding or configuration is missing, Lindo refers the guest to the owner. Removing the binding or rotating the capability turns off the lookup. Verify with fictional reservations before enabling the connection on live records.
+
 ## Checks
 
 ```sh

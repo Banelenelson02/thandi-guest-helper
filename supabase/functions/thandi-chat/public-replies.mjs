@@ -20,7 +20,7 @@ const replies = Object.freeze({
   owner: "The owner confirms availability, final prices, payment details and bookings on the official WhatsApp number shown on this site.",
 });
 
-export const PUBLIC_REPLY_TOPICS = Object.keys(replies).join(", ");
+export const PUBLIC_REPLY_TOPICS = [...Object.keys(replies), "availability"].join(", ");
 
 export function publicReply(topic) {
   return typeof topic === "string" && Object.hasOwn(replies, topic) ? replies[topic] : replies.owner;
