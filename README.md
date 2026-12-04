@@ -1,4 +1,69 @@
+<div align="center">
+
 # Cosy Corner Guest House
+
+<img src="https://capsule-render.vercel.app/api?type=waving&height=150&color=0:0d1117,100:a16207&section=header&text=Cosy%20Corner%20Guest%20House&fontColor=ffffff&fontSize=34" alt="Cosy Corner Guest House banner" />
+
+**A hospitality website with WhatsApp booking requests and an AI concierge.**
+
+![React](https://img.shields.io/badge/React-Frontend-61DAFB?style=for-the-badge&logo=react)
+![TanStack](https://img.shields.io/badge/TanStack-Start-ef4444?style=for-the-badge)
+![TypeScript](https://img.shields.io/badge/TypeScript-Language-3178C6?style=for-the-badge&logo=typescript)
+![Supabase](https://img.shields.io/badge/Supabase-Backend-3ECF8E?style=for-the-badge&logo=supabase)
+
+[**Completion roadmap**](COMPLETION_PLAN.md)
+
+</div>
+
+---
+
+## Project overview
+
+Cosy Corner provides a guest-facing website for a South African guest house, with room photographs, directions, pool information, booking requests and Lindo, its AI concierge.
+
+The owner dashboard is a separate development and protected-preview feature. The normal production build deliberately disables that route. The project is not an automated payment or booking-confirmation service.
+
+## Features and release status
+
+| Area | Current scope |
+| --- | --- |
+| Guest website | Rooms, property information, pool, directions and booking form |
+| Booking | Reviewed WhatsApp request, manually confirmed by owner |
+| Lindo | AI-assisted booking summary and server-validated handover |
+| Owner dashboard | Development demo and connected test workspace; fictional records only |
+| Data and security | Supabase Edge Function, database migrations and security tests |
+| Production dashboard | Pending review, staging verification and owner approval |
+
+## Architecture
+
+```mermaid
+flowchart LR
+    A[Guest browser] --> B[React and TanStack Start]
+    B --> C[WhatsApp request]
+    C --> D[Owner manual confirmation]
+    B --> E[Lindo Edge Function]
+    E --> F[AI gateway]
+    E --> G[(Chat quota database)]
+    H[Protected owner preview] --> I[Supabase Auth]
+    H --> J[(Separate owner test workspace)]
+```
+## Technology
+
+| Layer | Stack |
+| --- | --- |
+| Frontend | React, TanStack Start, TypeScript |
+| Backend integration | Supabase Edge Functions, Auth, PostgreSQL |
+| Booking channel | WhatsApp |
+| Build and hosting | Vite, Nitro; see deployment notes below |
+| Checks | Node tests, type checking, build and database security tests |
+
+## Developer resources
+
+[Completion plan](COMPLETION_PLAN.md) · [Existing roadmap](roadmap.md) · [Setup instructions](SETUP_INSTRUCTIONS.txt)
+
+The operational setup, security requirements, booking rules and deployment notes below are retained from the existing README. This revision does not certify production readiness.
+
+## Detailed operational guide
 
 A React and TanStack Start website for the guesthouse in Hlalanikahle, eMalahleni. It includes real room photos, a pool and grounds page, GPS directions, WhatsApp booking requests and the Lindo AI concierge.
 
