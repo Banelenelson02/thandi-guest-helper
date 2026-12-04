@@ -1,7 +1,8 @@
 {
   "git": {
     "deploymentEnabled": {
-      "security/cosy-corner-remediation": false
+      "security/cosy-corner-remediation": false,
+      "feature/cosy-owner-dashboard-integration": false
     }
   }
 }

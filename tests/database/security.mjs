@@ -14,6 +14,7 @@ const connect = (database, statement) => run("psql", [
 const database = `cosy_security_${process.pid}`;
 const ownerA = "00000000-0000-4000-8000-000000000001";
 const ownerB = "00000000-0000-4000-8000-000000000002";
+const operator = "00000000-0000-4000-8000-000000000004";
 const ordinary = "00000000-0000-4000-8000-000000000003";
 const migration = (path) => readFile(new URL(`../../${path}`, import.meta.url), "utf8");
 const sql = (statement) => connect(database, statement);
@@ -40,7 +41,7 @@ try {
   `);
   await sql(await migration("supabase/migrations/20261203043839_owner_dashboard_workspace.sql"));
   await sql(`
-    insert into auth.users values ('${ownerA}'), ('${ownerB}'), ('${ordinary}');
+    insert into auth.users values ('${ownerA}'), ('${ownerB}'), ('${ordinary}'), ('${operator}');
     insert into public.owner_dashboard_workspace (owner_id, dashboard, revision)
       values ('${ownerA}', '{"rooms":[],"guests":[],"reservations":[],"prices":{"day":360,"night":450,"short":200,"full":625},"reception":{"opens":"09:00","closes":"17:00"}}', 3),
              ('${ownerB}', null, 0);
@@ -117,6 +118,25 @@ try {
     { amount: -20, actorId: ownerA, source: "manual", reference: "Fictional correction" },
   ]);
   assert.ok(ledger.every(({ recordedAt }) => Number.isFinite(Date.parse(recordedAt))));
+
+  await sql(await migration("supabase/migrations/20261204000200_share_owner_workspace.sql"));
+  await assert.rejects(operation(operator, 10, { ...payment, amount: 110 }), /Owner access required/);
+  await sql(`insert into owner_dashboard_internal.workspace_operator (workspace_id, operator_id)
+    select id, '${operator}' from public.owner_dashboard_workspace where owner_id = '${ownerA}'`);
+  assert.equal(await as(operator, select), ownerA);
+  assert.equal(await as(ordinary, select), "");
+  assert.equal(await as(ownerB, select), ownerB);
+  await assert.rejects(as(ordinary, "select * from owner_dashboard_internal.workspace_operator"), /permission denied/);
+  await assert.rejects(sql(`insert into owner_dashboard_internal.workspace_operator (workspace_id, operator_id)
+    select id, '${ordinary}' from public.owner_dashboard_workspace where owner_id = '${ownerA}'`), /duplicate key/);
+  await operation(operator, 10, { ...payment, amount: 110, reference: "Operator receipt" });
+  const sharedLedger = JSON.parse(await as(ownerA, "select payment_entries from public.owner_dashboard_workspace"));
+  assert.equal(sharedLedger.at(-1).actorId, operator);
+  assert.equal(sharedLedger.at(-1).amount, 10);
+  await assert.rejects(operation(ownerA, 10, payment), /Stale workspace revision/);
+  await sql(`delete from owner_dashboard_internal.workspace_operator where operator_id = '${operator}'`);
+  assert.equal(await as(operator, select), "");
+  await assert.rejects(operation(operator, 11, payment), /Owner access required/);
 
   const sameNetwork = await Promise.all(Array.from({ length: 16 }, () => quota("a".repeat(64))));
   assert.equal(sameNetwork.filter((result) => result === "t").length, 12);

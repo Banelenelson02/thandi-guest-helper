@@ -1,3 +1,4 @@
+import { ownerDashboardAvailable } from "@/features/owner-dashboard/access";
 import { Outlet, createRootRoute, HeadContent, Scripts, useMatch } from "@tanstack/react-router";
 
 import appCss from "../styles.css?url";
@@ -15,7 +16,9 @@ function NotFoundComponent() {
         <p className="mt-2 text-sm text-muted-foreground">
           The page you're looking for doesn't exist or has been moved.
         </p>
-        <a href="/" className="btn-primary mt-6 inline-block">Go Home</a>
+        <a href="/" className="btn-primary mt-6 inline-block">
+          Go Home
+        </a>
       </div>
     </div>
   );
@@ -67,7 +70,7 @@ function RootShell({ children }: { children: React.ReactNode }) {
 
 function RootComponent() {
   const admin = useMatch({ from: "/admin", shouldThrow: false });
-  if (import.meta.env.DEV && admin) return <Outlet />;
+  if (ownerDashboardAvailable && admin) return <Outlet />;
 
   return (
     <>

@@ -1,9 +1,10 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { Button } from "@/components/ui/button";
 import { OwnerDashboard } from "./dashboard";
 import { createEmptyDashboard } from "./mock-service";
 import type { DashboardData } from "./model";
+import { readPasswordLink, type PasswordLink } from "./password-link";
 import { Field, Panel, control } from "./ui";
 
 type Workspace = { id: string; revision: number; dashboard: DashboardData | null };
@@ -11,16 +12,36 @@ type Workspace = { id: string; revision: number; dashboard: DashboardData | null
 const testUrl = import.meta.env.VITE_OWNER_TEST_SUPABASE_URL;
 const testKey = import.meta.env.VITE_OWNER_TEST_SUPABASE_PUBLISHABLE_KEY;
 const configured = Boolean(testUrl || testKey);
+const invalidPasswordLink = "This link is incomplete or expired. Request a new password link.";
+type SetupLink = Exclude<PasswordLink, { kind: "invalid" }>;
 
 function ConnectedDashboard() {
   const [client, setClient] = useState<SupabaseClient>();
   const [workspace, setWorkspace] = useState<Workspace>();
   const [busy, setBusy] = useState(true);
   const [message, setMessage] = useState("");
+  const [resetMode, setResetMode] = useState(false);
+  const [setupLink, setSetupLink] = useState<SetupLink>();
+  const pendingLink = useRef<PasswordLink | null | undefined>(undefined);
+  const setupUser = useRef<string | undefined>(undefined);
 
   useEffect(() => {
     let active = true;
     let unsubscribe: (() => void) | undefined;
+    function presentPasswordLink(link: PasswordLink) {
+      pendingLink.current = link;
+      window.history.replaceState(window.history.state, "", window.location.pathname);
+      setupUser.current = undefined;
+      setWorkspace(undefined);
+      setMessage(link.kind === "invalid" ? invalidPasswordLink : "");
+      setResetMode(link.kind === "invalid");
+      setSetupLink(link.kind === "invalid" ? undefined : link);
+    }
+    function handleHashChange() {
+      const link = readPasswordLink(window.location.hash);
+      if (link && active) presentPasswordLink(link);
+    }
+    window.addEventListener("hashchange", handleHashChange);
     async function restore() {
       try {
         if (!testUrl || !testKey?.startsWith("sb_publishable_")) {
@@ -41,6 +62,12 @@ function ConnectedDashboard() {
         unsubscribe = () => subscription.unsubscribe();
         if (!active) return;
         setClient(connection);
+        if (pendingLink.current === undefined) {
+          const link = readPasswordLink(window.location.hash);
+          if (link) presentPasswordLink(link);
+          else pendingLink.current = null;
+        }
+        if (pendingLink.current) return;
         const {
           data: { session },
         } = await connection.auth.getSession();
@@ -58,19 +85,32 @@ function ConnectedDashboard() {
     void restore();
     return () => {
       active = false;
+      window.removeEventListener("hashchange", handleHashChange);
       unsubscribe?.();
     };
   }, []);
 
-  async function signIn(event: FormEvent<HTMLFormElement>) {
+  async function submitSignIn(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!client || busy) return;
     const fields = new FormData(event.currentTarget);
     setBusy(true);
     setMessage("");
     try {
+      const email = String(fields.get("email")).trim();
+      if (resetMode) {
+        const { error } = await client.auth.resetPasswordForEmail(email, {
+          redirectTo: new URL("/admin", window.location.origin).href,
+        });
+        if (error?.status === 429)
+          throw new Error("Please wait a minute before requesting another link.");
+        if (error && (!error.status || error.status >= 500))
+          throw new Error("Could not send a password link. Please try again.");
+        setMessage("If this email can access the dashboard, check your inbox for a password link.");
+        return;
+      }
       const result = await client.auth.signInWithPassword({
-        email: String(fields.get("email")).trim(),
+        email,
         password: String(fields.get("password")),
       });
       if (result.error) throw new Error("Sign-in failed. Check your email and password.");
@@ -80,6 +120,84 @@ function ConnectedDashboard() {
     } finally {
       setBusy(false);
     }
+  }
+
+  async function savePassword(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!client || !setupLink || busy) return;
+    const password = String(new FormData(event.currentTarget).get("password"));
+    setBusy(true);
+    setMessage("");
+    try {
+      if (!setupUser.current) {
+        const result =
+          setupLink.kind === "otp"
+            ? await client.auth.verifyOtp({
+                token_hash: setupLink.token_hash,
+                type: setupLink.type,
+              })
+            : await client.auth.setSession({
+                access_token: setupLink.access_token,
+                refresh_token: setupLink.refresh_token,
+              });
+        if (result.error || !result.data.user) throw new Error(invalidPasswordLink);
+        setupUser.current = result.data.user.id;
+      }
+      const authorisedWorkspace = await readOwner(client, setupUser.current);
+      const { error } = await client.auth.updateUser({ password });
+      if (error) throw new Error("Could not save that password. Try a different password.");
+      pendingLink.current = null;
+      setupUser.current = undefined;
+      setSetupLink(undefined);
+      setWorkspace(authorisedWorkspace);
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Could not finish password setup.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function showResetForm() {
+    pendingLink.current = null;
+    setupUser.current = undefined;
+    setSetupLink(undefined);
+    setResetMode(true);
+    setMessage("");
+  }
+
+  if (setupLink) {
+    return (
+      <main className="grid min-h-dvh place-items-center bg-neutral-950 p-4 text-neutral-100">
+        <div className="w-full max-w-md">
+          <Panel title="Set your dashboard password">
+            <form onSubmit={savePassword} className="grid gap-4">
+              <Field label="New dashboard password">
+                <input
+                  className={control}
+                  name="password"
+                  type="password"
+                  autoComplete="new-password"
+                  minLength={12}
+                  required
+                />
+              </Field>
+              <p className="text-sm text-neutral-300">Use at least 12 characters.</p>
+              {message && (
+                <p className="text-sm text-red-300" role="alert">
+                  {message}
+                </p>
+              )}
+              <Button className="min-h-11" disabled={busy} type="submit">
+                Save password
+              </Button>
+              <Button variant="ghost" type="button" disabled={busy} onClick={showResetForm}>
+                Request a new link
+              </Button>
+            </form>
+          </Panel>
+        </div>
+      </main>
+    );
   }
 
   if (client && workspace) {
@@ -114,8 +232,8 @@ function ConnectedDashboard() {
   return (
     <main className="grid min-h-dvh place-items-center bg-neutral-950 p-4 text-neutral-100">
       <div className="w-full max-w-md">
-        <Panel title="Cosy Corner owner sign-in">
-          <form onSubmit={signIn} className="grid gap-4">
+        <Panel title={resetMode ? "Reset your dashboard password" : "Cosy Corner owner sign-in"}>
+          <form onSubmit={submitSignIn} className="grid gap-4">
             <p className="text-sm text-neutral-400">Test dashboard</p>
             <Field label="Email">
               <input
@@ -126,22 +244,35 @@ function ConnectedDashboard() {
                 required
               />
             </Field>
-            <Field label="Password">
-              <input
-                className={control}
-                name="password"
-                type="password"
-                autoComplete="current-password"
-                required
-              />
-            </Field>
+            {!resetMode && (
+              <Field label="Password">
+                <input
+                  className={control}
+                  name="password"
+                  type="password"
+                  autoComplete="current-password"
+                  required
+                />
+              </Field>
+            )}
             {message && (
               <p className="text-sm text-red-300" role="alert">
                 {message}
               </p>
             )}
             <Button className="min-h-11" disabled={busy || !client} type="submit">
-              {busy ? "Checking access…" : "Sign in"}
+              {busy ? "Please wait…" : resetMode ? "Send password link" : "Sign in"}
+            </Button>
+            <Button
+              variant="ghost"
+              type="button"
+              disabled={busy}
+              onClick={() => {
+                setResetMode(!resetMode);
+                setMessage("");
+              }}
+            >
+              {resetMode ? "Back to sign-in" : "Forgot password?"}
             </Button>
           </form>
         </Panel>
@@ -164,16 +295,16 @@ function hydrateDashboard(saved: DashboardData | null): DashboardData {
   };
 }
 
-async function readOwner(client: SupabaseClient): Promise<Workspace> {
+async function readOwner(client: SupabaseClient, expectedUser?: string): Promise<Workspace> {
   const {
     data: { user },
     error: sessionError,
   } = await client.auth.getUser();
-  if (sessionError || !user) throw new Error("Please sign in again.");
+  if (sessionError || !user || (expectedUser && user.id !== expectedUser))
+    throw new Error("Please sign in again.");
   const { data, error } = await client
     .from("owner_dashboard_workspace")
     .select("id, revision, dashboard")
-    .eq("owner_id", user.id)
     .maybeSingle();
   if (error) throw new Error("Unable to load the test workspace. Check the database setup.");
   if (!data) {

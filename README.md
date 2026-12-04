@@ -84,7 +84,7 @@ Run `npm test`, `npm run typecheck` and `npm run build` to verify changes.
 
 The development route can also use a separate Supabase test project. Leave both owner test variables unset to use the in-memory demo. Keep fictional data in both modes.
 
-1. In a dedicated test project, run the two owner-workspace SQL migrations in `supabase/migrations` in order as the project administrator. Apply only the operations follow-up if the workspace already exists. Disable public and anonymous sign-ups.
+1. In a dedicated test project, run the owner-workspace SQL migrations in `supabase/migrations` in order as the project administrator. For an existing workspace, apply only the owner migrations that are still pending. Disable public and anonymous sign-ups.
 2. Create a test owner in **Authentication → Users** with a test email and password. In the test project's SQL editor, provision that user's workspace with its Auth user UUID:
 
    ```sql
@@ -102,6 +102,18 @@ The development route can also use a separate Supabase test project. Leave both 
 4. Restart `npm run dev` and open `/admin` at the localhost URL Vite prints. Sign in as the test owner, add a demo guest, and create a reservation. Record a payment, then reload to verify the reservation and balance persisted.
 
 Fresh test workspaces start empty. Existing workspaces retain their records and rate snapshots. Supabase verifies the owner session and the database scopes reads and approved operations to the provisioned owner UUID. Saves use a revision check so an older browser tab cannot overwrite a newer save. New manual payment adjustments include the actor, timestamp and reference. Existing entries retain their original fields. Historical prices and adjustments from the prototype should be reviewed before any data is used outside the test project. The current dashboard report still groups displayed totals by arrival date.
+
+### Integrated owner preview and password links
+
+Build the app with `npm run build -- --mode owner-preview` and both `VITE_OWNER_TEST_SUPABASE_*` settings for an isolated preview using fictional data. Keep the preview behind deployment protection. The owner uses `/admin` on that preview. Regular production builds still return 404 for `/admin`, even when the preview connection variables are present.
+
+Add the exact preview URL ending in `/admin` to the staging Auth redirect allow list and set its Auth Site URL to the same URL before inviting anyone. For new invitations, use an email link with `{{ .SiteURL }}#type=invite&token_hash={{ .TokenHash }}`. For recovery, use `{{ .RedirectTo }}#type=recovery&token_hash={{ .TokenHash }}`. These links open the password form and are verified only when the recipient submits it. Recipients should sign into deployment protection first if it interrupts the email link, then reopen the email link in the same browser. The dashboard also accepts direct Supabase invitation and recovery redirects that carry a valid session.
+
+The **Forgot password?** action sends a recovery email through the staging project's configured mail provider. Verify both email flows on the hosted preview before sending real invitations. A signed-in account still needs an assigned workspace, even if it arrives through a valid invitation or reset link.
+
+### Shared owner access
+
+The test dashboard supports one primary owner and one additional operator per workspace. The project administrator provisions both accounts by their verified Auth user UUIDs. Regular authenticated accounts cannot add themselves or change membership. Store the primary UUID in `public.owner_dashboard_workspace.owner_id` and provision the additional UUID in `owner_dashboard_internal.workspace_operator` for that workspace. Do not create a separate workspace for the additional operator. Both accounts can use the same booking and payment workflow, and manual payment entries retain the UUID of the person who made the adjustment. Remove the operator's membership row to revoke shared access. Use fictional accounts for testing.
 
 ### Security verification and rollback
 

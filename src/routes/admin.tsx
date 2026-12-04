@@ -1,9 +1,10 @@
 import { createFileRoute, notFound } from "@tanstack/react-router";
+import { ownerDashboardAvailable } from "@/features/owner-dashboard/access";
 import { OwnerDashboardEntry } from "@/features/owner-dashboard/connected-dashboard";
 
 export const Route = createFileRoute("/admin")({
   beforeLoad: () => {
-    if (!import.meta.env.DEV) throw notFound();
+    if (!ownerDashboardAvailable) throw notFound();
   },
   head: () => ({
     meta: [
@@ -11,5 +12,5 @@ export const Route = createFileRoute("/admin")({
       { name: "robots", content: "noindex, nofollow" },
     ],
   }),
-  component: import.meta.env.DEV ? OwnerDashboardEntry : undefined,
+  component: ownerDashboardAvailable ? OwnerDashboardEntry : undefined,
 });

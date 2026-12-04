@@ -42,7 +42,13 @@ const sections = [
 ] as const;
 
 type Section = (typeof sections)[number]["label"];
-type ReservationModal = { id?: string; date?: string; room?: string; payment?: boolean };
+type ReservationModal = {
+  id?: string;
+  date?: string;
+  room?: string;
+  guest?: string;
+  payment?: boolean;
+};
 
 function updateRecord<T extends { id: string }>(items: T[], record: T): T[] {
   if (!items.some((item) => item.id === record.id)) return [...items, record];
@@ -369,6 +375,7 @@ export function OwnerDashboard({
         {section === "Guests" && (
           <GuestDirectory
             data={data}
+            reserve={(guest) => setModal({ guest: guest.id })}
             open={viewBooking}
             save={(guest) =>
               save(
@@ -403,15 +410,17 @@ export function OwnerDashboard({
           booking={booking}
           initialDate={modal.date ?? today}
           initialRoom={modal.room}
+          initialGuest={modal.guest}
           payment={modal.payment}
           close={() => setModal(null)}
-          commit={(item, operation) =>
-            save(
+          commit={async (item, operation) => {
+            await save(
               operation,
               { ...data, reservations: updateRecord(data.reservations, item) },
-              "Reservation updated.",
-            )
-          }
+              booking ? "Reservation updated." : "Reservation created.",
+            );
+            if (!booking) setModal({ id: item.id });
+          }}
         />
       )}
       {room && (
