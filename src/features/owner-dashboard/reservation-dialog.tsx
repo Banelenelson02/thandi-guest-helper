@@ -21,6 +21,7 @@ interface Props {
   booking?: Reservation;
   initialDate: string;
   initialRoom?: string;
+  initialGuest?: string;
   payment?: boolean;
   close: () => void;
   commit: (booking: Reservation, operation: WorkspaceOperation) => Promise<void>;
@@ -31,6 +32,7 @@ export function ReservationDialog({
   booking,
   initialDate,
   initialRoom,
+  initialGuest,
   payment,
   close,
   commit,
@@ -53,7 +55,8 @@ export function ReservationDialog({
   async function apply(operation: WorkspaceOperation, update: () => Reservation) {
     try {
       await commit(update(), operation);
-      close();
+      if (operation.kind === "reservation") show("details");
+      else close();
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : "Unable to update this reservation.");
     }
@@ -124,7 +127,11 @@ export function ReservationDialog({
                 </select>
               </Field>
               <Field label="Demo guest">
-                <select className={control} name="guest" defaultValue={booking?.guestId}>
+                <select
+                  className={control}
+                  name="guest"
+                  defaultValue={booking?.guestId ?? initialGuest}
+                >
                   {data.guests.map((guest) => (
                     <option key={guest.id} value={guest.id}>
                       {guest.name}

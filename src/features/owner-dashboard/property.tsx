@@ -146,10 +146,12 @@ export function GuestDirectory({
   data,
   save,
   open,
+  reserve,
 }: {
   data: DashboardData;
   save: (guest: Guest) => Promise<void>;
   open: (booking: Reservation) => void;
+  reserve: (guest: Guest) => void;
 }) {
   const [query, setQuery] = useState("");
   const [editing, setEditing] = useState<Guest | null>(null);
@@ -238,16 +240,21 @@ export function GuestDirectory({
         <Panel
           title={guest.name}
           action={
-            <Button
-              variant="secondary"
-              className="min-h-11"
-              onClick={() => {
-                setError("");
-                setEditing(guest);
-              }}
-            >
-              Edit guest
-            </Button>
+            <div className="flex flex-wrap gap-2">
+              <Button className="min-h-11" onClick={() => reserve(guest)}>
+                New reservation for guest
+              </Button>
+              <Button
+                variant="secondary"
+                className="min-h-11"
+                onClick={() => {
+                  setError("");
+                  setEditing(guest);
+                }}
+              >
+                Edit guest
+              </Button>
+            </div>
           }
         >
           <h3 className="text-xl font-semibold">Reservation history</h3>

@@ -19,7 +19,7 @@ test("the owner guest directory renders guest names as text", async () => {
             <GuestDirectory data={{
               guests: [{ id: "guest-1", name, email: "fictional@example.test" }],
               reservations: [],
-            }} open={() => {}} save={async () => {}} />,
+            }} open={() => {}} reserve={() => {}} save={async () => {}} />,
           );
         `,
         resolveDir: process.cwd(),
